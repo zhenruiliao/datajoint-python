@@ -191,7 +191,8 @@ class Table(QueryExpression):
             for name, props in get_edge(self.full_table_name, primary).items()
         ]
         if as_objects:
-            nodes = [(FreeTable(self.connection, name), props) for name, props in nodes]
+            nodes = [(FreeTable(self.connection, name, context=self.heading.table_info['context']), props) 
+                    for name, props in nodes]
         if not foreign_key_info:
             nodes = [name for name, props in nodes]
         return nodes
@@ -212,7 +213,8 @@ class Table(QueryExpression):
             for name, props in get_edge(self.full_table_name, primary).items()
         ]
         if as_objects:
-            nodes = [(FreeTable(self.connection, name), props) for name, props in nodes]
+            nodes = [(FreeTable(self.connection, name, context=self.heading.table_info['context']), props) 
+                    for name, props in nodes]
         if not foreign_key_info:
             nodes = [name for name, props in nodes]
         return nodes
@@ -223,7 +225,7 @@ class Table(QueryExpression):
         :return: list of tables descendants in topological order.
         """
         return [
-            FreeTable(self.connection, node) if as_objects else node
+            FreeTable(self.connection, node, context=self.heading.table_info['context']) if as_objects else node
             for node in self.connection.dependencies.descendants(self.full_table_name)
             if not node.isdigit()
         ]
@@ -234,7 +236,7 @@ class Table(QueryExpression):
         :return: list of tables ancestors in topological order.
         """
         return [
-            FreeTable(self.connection, node) if as_objects else node
+            FreeTable(self.connection, node, context=self.heading.table_info['context']) if as_objects else node
             for node in self.connection.dependencies.ancestors(self.full_table_name)
             if not node.isdigit()
         ]
@@ -251,7 +253,7 @@ class Table(QueryExpression):
             for node in self.connection.dependencies.nodes
             if not node.isdigit() and node.startswith(self.full_table_name[:-1] + "__")
         ]
-        return [FreeTable(self.connection, c) for c in nodes] if as_objects else nodes
+        return [FreeTable(self.connection, c, context=self.heading.table_info['context']) for c in nodes] if as_objects else nodes
 
     @property
     def is_declared(self):
@@ -565,7 +567,8 @@ class Table(QueryExpression):
                     #   1. if table's restriction attributes are not in child's primary key
                     #   2. if child renames any attributes
                     # Otherwise restrict child by table's restriction.
-                    child = FreeTable(table.connection, match["child"])
+                    child = FreeTable(table.connection, match["child"], 
+                            context=table.heading.table_info['context'])
                     if (
                         set(table.restriction_attributes) <= set(child.primary_key)
                         and match["fk_attrs"] == match["pk_attrs"]
@@ -586,7 +589,7 @@ class Table(QueryExpression):
                         and master_name != table.full_table_name
                         and master_name not in visited_masters
                     ):
-                        master = FreeTable(table.connection, master_name)
+                        master = FreeTable(table.connection, master_name, table.heading.table_info['context'])
                         master._restriction_attributes = set()
                         master._restriction = [
                             make_condition(  # &= may cause in target tables in subquery
@@ -711,12 +714,14 @@ class Table(QueryExpression):
         if config["safemode"]:
             for table in tables:
                 logger.info(
-                    table + " (%d tuples)" % len(FreeTable(self.connection, table))
+                    table + " (%d tuples)" % len(FreeTable(self.connection, table, 
+                        context=self.heading.table_info['context']))
                 )
             do_drop = user_choice("Proceed?", default="no") == "yes"
         if do_drop:
             for table in reversed(tables):
-                FreeTable(self.connection, table).drop_quick()
+                FreeTable(self.connection, table, 
+                        context=self.heading.table_info['context']).drop_quick()
             logger.info("Tables dropped. Restart kernel.")
 
     @property
@@ -1017,7 +1022,7 @@ class FreeTable(Table):
     :param full_table_name: in format `database`.`table_name`
     """
 
-    def __init__(self, conn, full_table_name):
+    def __init__(self, conn, full_table_name, context=None):
         self.database, self._table_name = (
             s.strip("`") for s in full_table_name.split(".")
         )
@@ -1028,7 +1033,7 @@ class FreeTable(Table):
                 conn=conn,
                 database=self.database,
                 table_name=self.table_name,
-                context=None,
+                context=context,
             )
         )
 
